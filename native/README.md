@@ -1,20 +1,22 @@
 # BeatDropper Native macOS App
 
-BeatDropper is a native macOS desktop app built with SwiftUI, AppKit, AVAudioEngine, and a Swift core. The repository no longer contains a second desktop runtime.
+BeatDropper is a native macOS desktop app built with SwiftUI, AppKit, AVAudioEngine, and explicit Swift modules. The repository no longer contains a second desktop runtime.
 
 ## Current Native State
 
 - Swift Package at `native/`.
-- `BeatDropperCore` contains Codable contract models shared with the planner contract:
-  - `Track`
-  - `MusicLibraryTrack`
-  - `UserPlaylist`
-  - `PlayerSettings`
-  - `TrackAnalysis`
-  - `PlannerRequest`
-  - `PlannerResponse`
-  - `MixPlan`
-  - planner `analysisSummary` and `pairContext`
+- Swift Package product boundaries are enforced by `native:architecture:check`:
+  - `BeatDropperDomain`: stable Codable/value contracts
+  - `BeatDropperDSP`: deterministic analysis and playback math
+  - `BeatDropperLibrary`: library models, reconciliation, migration, indexing, and preparation metadata
+  - `BeatDropperPlanning`: planner contracts, evidence, validation, fallback, acceptance, and scheduling policy
+  - `BeatDropperReview`: review artifacts, diagnostics, comparison, and export
+  - `BeatDropperApplication`: feature state and side-effect protocols
+  - `BeatDropperPlatform`: AVFoundation, AppKit, filesystem, clock, and Node/Process adapters
+  - `BeatDropperTestSupport`: fixtures, benchmarks, and stress helpers; never a production dependency
+  - `BeatDropperNative`: reusable native composition/UI module
+  - `BeatDropperNativeApp`: minimal executable entry point
+- There is no compatibility `BeatDropperCore` umbrella target; tools and tests declare their actual module dependencies.
 - `BeatDropperNative` SwiftUI/AppKit app includes:
   - native macOS window, commands, and standard Settings scene
   - local file/folder import
@@ -29,11 +31,17 @@ BeatDropper is a native macOS desktop app built with SwiftUI, AppKit, AVAudioEng
   - bounded native DSP analysis queue for larger folder imports
   - Codex planner bridge through the existing `codex-mix-planner.cjs` contract
   - deterministic local fallback mix plans from native `pairContext` evidence when the CLI planner fails
+  - shared beat/bar transition policy for AI, local fallback, and manual Next: 0–1-bar hard cut, 4-bar energy swap, 8-bar smooth blend, and optional high-confidence safe 16-bar blend
+  - phrase-compatible OUT/IN snapping, synchronized-BPM duration, extreme-tempo downgrade, and seconds fallback only when BPM/bar-grid evidence is unreliable
   - scheduled AI mix execution based on planner transition timing
-  - DJ-focused layout with current deck, AI mix, next deck, playlist, and optional inspector
+  - Playing workspace with current deck → transition decision → next deck hierarchy, stacked DSP waveforms, live positions for both decks, style/bar/duration/timing-source/OUT/IN evidence, compact set flow, and an on-demand evidence inspector
+  - Creative workspace with Prepare/Perform modes, waveform/cue preparation, eight numbered hot-cue pads, focus-aware keyboard DJ controls, BPM-backed beat-grid correction, saved-set building, library search, and analysis-derived energy flow
+  - one persistent bottom transport shared by both workspaces, including current track, progress, previous/play/next, AI Mix state, and master output
+  - responsive toolbar/workspace layouts at the 760 × 520 minimum window size, with workspace-only scrolling so transport remains anchored
   - standard macOS Settings scene for fade duration, master gain, and AI mode
   - Finder Open With support for audio files and music folders
   - drag-and-drop import for audio files and music folders
+- The production application delegate contains only normal lifecycle, window restoration, and external file-open handling. Stress/validation orchestration runs from `BeatDropperNativeTests` and release launch liveness is checked externally.
 - `scripts/package-native-app.sh` creates local and release distribution artifacts:
   - `native/dist/BeatDropper.app`
   - `native/dist/BeatDropper.zip`
@@ -262,7 +270,7 @@ The gate checks native structure, core feature evidence, package artifacts, rele
 
 `native:release:smoke` runs packaged app smoke, mounted DMG smoke, and installed-app smoke copied out of the DMG, then writes `native/dist/release-smoke-report.json`. The report records artifact checksums and the manifest source/toolchain provenance that must match `native/dist/release-manifest.json`, so stale smoke evidence cannot satisfy the release gates after a new package is built. Strict release verification separately records normal and quarantine-simulated Gatekeeper evidence for the packaged app, ZIP-contained app, DMG, and copied installed app. In the full release path this happens after notarization and strict release verification, so it covers the final distributable output rather than only the preflight package.
 
-`native:accessibility:check` verifies that the native SwiftUI workspace keeps accessibility labels on the main workspace, toolbar, live monitor, playlist, library browser, icon-only playlist controls, and transport controls. Passing evidence can be written with `--write-json native/dist/accessibility-check-report.json`.
+`native:accessibility:check` verifies the native SwiftUI workspace hierarchy, responsive shell, persistent transport, waveform evidence, playlist/library states, and labels for icon-only controls. Passing evidence can be written with `--write-json native/dist/accessibility-check-report.json`.
 
 `native:macos-shell:check` verifies the native app shell keeps macOS command menus, keyboard shortcuts, a standard Settings scene, Finder Open With support, drag-and-drop import support, and avoids putting the mix settings popover back into the main toolbar. Passing evidence can be written with `--write-json native/dist/macos-shell-check-report.json`.
 
@@ -274,11 +282,11 @@ The gate checks native structure, core feature evidence, package artifacts, rele
 
 `native:stress:open-import` launches the packaged app with isolated temporary native stores, simulates Finder-opened folder and loose-file inputs, waits for the bounded DSP analysis queue, and verifies the external import path preserves folder-backed library records. Passing evidence can be written with `--write-json native/dist/open-import-stress-report.json`.
 
-`native:stress:playback` launches the packaged app against synthetic WAV fixtures and verifies play, crossfade, pause, resume, and stop. Passing evidence can be written with `--write-json native/dist/playback-stress-report.json`. Run `npm run native:package` first.
+`native:stress:playback` launches the packaged app against synthetic WAV fixtures and verifies two DSP-backed crossfades, the live incoming-deck playhead, pause/resume during a transition, audio-device/configuration recovery, active-plan retention, and a clean stop. Passing evidence can be written with `--write-json native/dist/playback-stress-report.json`. Run `npm run native:package` first.
 
 `native:stress:session` launches the packaged app with isolated temporary native stores, imports a synthetic music folder, waits for the bounded DSP analysis queue, requests a planner-backed/fallback mix plan, plays, crossfades, and exits after returning an evidence marker. Playback and crossfade checks wait for observed native audio-engine state instead of relying on fixed sleeps, and failure output includes state, track id, elapsed time, remaining time, and crossfade progress. Passing evidence can be written with `--write-json native/dist/session-stress-report.json`. Run `npm run native:package` first.
 
-`native:stress:session:extended` uses the same packaged-app path with a longer synthetic set. It imports 12 tracks, verifies the bounded analysis queue, requests repeated planner/fallback transitions, and runs six crossfades in one app session. Passing evidence can be written with `--write-json native/dist/session-stress-extended-report.json`.
+`native:stress:session:extended` uses the same packaged-app path with a longer synthetic set. It imports 12 tracks, verifies the bounded analysis queue, requests repeated planner/fallback transitions, applies each plan and its DSP to the audio engine, verifies the incoming playhead during every handoff, and runs six crossfades in one app session. Passing evidence can be written with `--write-json native/dist/session-stress-extended-report.json`.
 
 ## Migration Rules
 
@@ -330,7 +338,7 @@ Status: implemented foundation.
 - Larger folder imports use a bounded DSP analysis queue so the app can keep analyzing without launching one task per track at once.
 - `native:stress:library` covers 1,200 synthetic library records, saved sets, search indexing, missing-folder marking, and moved-folder relink while preserving taste track ids, and writes durable large-library evidence for preflight/parity.
 - Packaged open-import stress writes durable evidence for Finder/Open With folder and loose-file imports.
-- Packaged playback stress writes durable evidence for play, crossfade, pause, resume, and stop.
+- Dedicated native playback automation writes durable evidence for play, crossfade, incoming-playhead progression, pause/resume, device recovery, deck promotion, and stop.
 - Packaged session stress covers synthetic folder import, bounded analysis completion, planner fallback, playback, and crossfade, and writes durable evidence for the normal preflight session.
 - Extended packaged session stress covers a 12-track synthetic set with six repeated planner/fallback transitions and crossfades.
 - Remaining production work: larger real-library import/analyze stress passes and longer real-library relink tuning.
@@ -343,7 +351,7 @@ Status: implemented foundation.
 - Planner timing can trigger scheduled transitions.
 - Master and per-deck output level metering are connected to the native audio graph and shown in the transport/deck panels.
 - Playback position math clamps invalid long-session elapsed values, crossfade progress is sanitized before timer/gain/published-state updates, and the audio engine attempts to recover active deck/crossfade state after AVAudioEngine configuration changes.
-- The packaged app can run an internal playback stress scenario with synthetic WAV fixtures covering play, crossfade, pause, resume, and stop, using condition-based state waits with failure diagnostics.
+- A dedicated AppKit-aware automation executable runs the real `NativeAudioEngine` against synthetic WAV fixtures. Production application lifecycle code contains no smoke or stress modes.
 - The packaged app can run internal session stress scenarios covering import, bounded analysis, planner fallback, playback, repeated crossfades, and isolated temporary persistence, using condition-based state waits with failure diagnostics.
 - Remaining production work: longer real-session stress testing and richer meter calibration.
 
@@ -384,13 +392,14 @@ Status: first pass implemented.
 - Fake/underimplemented agent options were avoided.
 - Mix settings now live in the standard macOS Settings scene instead of a main-toolbar popover, keeping the DJ workspace focused while preserving fade, master gain, and AI mix mode controls.
 - Native command menus cover file import, set editing, library maintenance, playback, AI mix planning, saved sets, and workspace pane toggles with keyboard shortcuts.
+- Creative Perform mode maps `1–8` to hot-cue trigger, `Shift+1–8` to set/replace, `Option+1–8` to clear, `T` to tap BPM, `[`/`]` to preview seek, and `N` to beat-aligned Next. Text entry and sheets suppress these commands, cue edits are undoable, legacy cues migrate into available slots, and cue jumps are blocked during crossfades.
 - Finder-opened audio files and music folders now enter the same native library, current-set persistence, and DSP analysis queue as in-app imports.
 - Dropped audio files and music folders follow the same native import path, with only a transient drop highlight added to the workspace.
 - Main panes, icon-only playlist controls, output meters, and transport controls have explicit accessibility labels for VoiceOver and keyboard-oriented use.
 - Packaged-app smoke launch evidence is available through `npm run native:smoke`.
 - Packaged-app external import evidence is available through `npm run native:stress:open-import`.
 - Packaged-app session evidence is available through `npm run native:stress:session`.
-- Remaining production work: visual polish, accessibility, and longer real-session usability passes.
+- Remaining production work: customizable shortcut mapping, MIDI input, visual polish, accessibility verification, and longer real-session usability passes.
 
 ### Phase 7: Packaging
 

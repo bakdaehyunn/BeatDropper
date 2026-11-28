@@ -1,25 +1,30 @@
-import BeatDropperCore
+import BeatDropperApplication
 import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var model: BeatDropperAppModel
+    @EnvironmentObject var playing: PlayingFeature
+    @EnvironmentObject var library: LibraryFeature
+    @EnvironmentObject var creative: CreativeFeature
+    @EnvironmentObject var planning: MixPlanningFeature
+    @EnvironmentObject var review: MixReviewFeature
+    @EnvironmentObject var navigation: AppNavigation
+    @EnvironmentObject var shell: AppShellFeature
     @State var isFileDropTargeted = false
-    @State var creativeCueKind: TrackPreparationCueKind = .drop
     @State var creativeBPMDraft = ""
+    @State var isPerformanceShortcutHelpPresented = false
     @State var mixReviewExportPreview: MixReviewExportPreview?
     @State var mixReviewImportedArtifactPreview: ImportedMixReviewArtifact?
     @State var mixReviewImportedArtifactComparison: ImportedMixReviewArtifactComparison?
 
     var body: some View {
         GeometryReader { proxy in
-            ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                appShell
-                    .frame(
-                        width: max(proxy.size.width, AppLayoutMetrics.minimumContentWidth),
-                        height: max(proxy.size.height, AppLayoutMetrics.minimumContentHeight),
-                        alignment: .top
-                    )
-            }
+            appShell
+                .frame(
+                    width: proxy.size.width,
+                    height: proxy.size.height,
+                    alignment: .top
+                )
         }
         .frame(
             minWidth: AppLayoutMetrics.minimumWindowWidth,

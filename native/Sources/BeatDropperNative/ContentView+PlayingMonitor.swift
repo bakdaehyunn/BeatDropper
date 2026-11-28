@@ -1,10 +1,17 @@
-import BeatDropperCore
+import BeatDropperApplication
 import SwiftUI
 
 extension ContentView {
+    var playingTransitionPlan: MixPlan? {
+        playing.session.isTransitionActive
+            ? playing.session.activeTransitionPlan
+            : planning.currentPlan
+    }
+
     var mixMonitor: some View {
         VStack(spacing: 8) {
             playingMonitorMetaBar
+            playingTransitionDecisionRow
             playingWaveformStack
         }
         .padding(.horizontal, 16)
@@ -19,7 +26,7 @@ extension ContentView {
 
     var playingMonitorMetaBar: some View {
         HStack(spacing: 12) {
-            Label("Track Monitor", systemImage: "waveform")
+            Label("Live Transition", systemImage: "waveform.path.ecg")
                 .font(.headline.weight(.semibold))
 
             Spacer(minLength: 12)
@@ -33,17 +40,140 @@ extension ContentView {
         .accessibilityLabel("Playing monitor status")
     }
 
+    var playingTransitionDecisionRow: some View {
+        HStack(spacing: 10) {
+            deckDecisionCard(
+                label: "CURRENT DECK",
+                track: playing.currentDisplayTrack,
+                analysis: playing.currentAnalysis(in: library),
+                status: playing.currentDisplayStatus(in: library),
+                accent: .orange
+            )
+
+            transitionDecisionCard
+                .frame(minWidth: 230, maxWidth: .infinity)
+
+            deckDecisionCard(
+                label: "NEXT DECK",
+                track: playing.nextDisplayTrack,
+                analysis: playing.nextAnalysis(in: library),
+                status: playing.nextDisplayStatus(in: library),
+                accent: .cyan
+            )
+        }
+        .accessibilityLabel("Current deck transition decision and next deck")
+    }
+
+    func deckDecisionCard(
+        label: String,
+        track: Track?,
+        analysis: TrackAnalysis?,
+        status: String,
+        accent: Color
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(accent)
+            Text(track?.title ?? "No track")
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            HStack(spacing: 10) {
+                Text(analysis?.bpm.map { "\(Int($0.rounded())) BPM" } ?? "-- BPM")
+                Text(status)
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        .frame(minWidth: 150, maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(.background.opacity(0.36), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(accent.opacity(0.28), lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    var transitionDecisionCard: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                if planning.isPlanning {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Planning transition")
+                } else if let plan = playingTransitionPlan {
+                    Text(playing.session.mode == .crossfading
+                        ? "MIX LIVE \(Int((playing.session.transitionProgress * 100).rounded()))%"
+                        : planning.scheduledCountdownSec.map { "MIX IN \(formatDuration($0))" } ?? "TRANSITION READY")
+                        .font(.headline.monospacedDigit())
+                    Text("·")
+                        .foregroundStyle(.tertiary)
+                    Text("\(Int((plan.confidence * 100).rounded()))%")
+                        .font(.callout.weight(.semibold).monospacedDigit())
+                } else {
+                    Text(planning.isEnabled ? "WAITING FOR PAIR" : "AI MIX OFF")
+                        .font(.headline)
+                }
+            }
+
+            if let plan = playingTransitionPlan {
+                Text(transitionEvidenceText(plan))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .monospacedDigit()
+            } else {
+                Text("Select a playable pair to inspect the transition decision")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            HStack(spacing: 8) {
+                if let review = planning.currentReview {
+                    Text("Quality \(review.renderedQuality.grade.rawValue) \(Int((review.renderedQuality.score * 100).rounded()))%")
+                        .foregroundStyle(renderedQualityColor(review.renderedQuality.grade))
+                } else {
+                    Text("Evidence available on demand")
+                        .foregroundStyle(.secondary)
+                }
+                Button("Evidence", systemImage: "sidebar.right") {
+                    navigation.isInspectorVisible = true
+                }
+                .buttonStyle(.borderless)
+                .disabled(library.selectedTrack == nil)
+                .help("Open planner evidence and rendered mix quality")
+            }
+            .font(.caption2.weight(.semibold))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(Color.accentColor.opacity(0.25), lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Transition decision")
+    }
+
     var playingMixStatusText: String {
-        if let plan = model.currentMixPlan {
-            let qualityText = model.currentMixPlanReview.map {
+        if let plan = playingTransitionPlan {
+            let qualityText = planning.currentReview.map {
                 " · Q \($0.renderedQuality.grade.rawValue) \(Int(($0.renderedQuality.score * 100).rounded()))%"
             } ?? ""
-            return "AI Mix \(model.scheduledMixCountdownSec.map { "in \(formatDuration($0))" } ?? "ready") · OUT \(formatDuration(plan.transitionStartSec)) · IN \(formatDuration(plan.nextTrackStartOffsetSec)) · \(Int((plan.confidence * 100).rounded()))%\(qualityText)"
+            let phase = playing.session.mode == .crossfading
+                ? "live \(Int((playing.session.transitionProgress * 100).rounded()))%"
+                : planning.scheduledCountdownSec.map { "in \(formatDuration($0))" } ?? "ready"
+            return "Mix \(phase) · \(transitionEvidenceText(plan)) · \(Int((plan.confidence * 100).rounded()))%\(qualityText)"
         }
-        if model.isPlanningMix {
+        if planning.isPlanning {
             return "AI Mix planning"
         }
-        if model.isAIMixEnabled {
+        if planning.isEnabled {
             return "AI Mix active"
         }
         return "AI Mix off"
@@ -53,33 +183,37 @@ extension ContentView {
         VStack(spacing: 10) {
             deckWaveformRow(
                 title: "Current",
-                value: model.audioEngine.currentTrack != nil
-                    ? formatDuration(model.audioEngine.elapsedSec)
-                    : formatDuration(model.currentMixPlan?.transitionStartSec ?? model.currentDeckAnalysis?.outroCueSec ?? 0),
-                track: model.currentDeckDisplayTrack,
-                analysis: model.currentDeckAnalysis,
-                elapsedSec: model.audioEngine.currentTrack != nil ? model.audioEngine.elapsedSec : nil,
-                cueTimeSec: model.currentMixPlan?.transitionStartSec ?? model.currentDeckAnalysis?.outroCueSec,
+                value: playing.session.currentTrack != nil
+                    ? formatDuration(playing.session.currentElapsedSec)
+                    : formatDuration(playingTransitionPlan?.transitionStartSec ?? playing.currentAnalysis(in: library)?.outroCueSec ?? 0),
+                track: playing.currentDisplayTrack,
+                analysis: playing.currentAnalysis(in: library),
+                elapsedSec: playing.session.currentTrack != nil ? playing.session.currentElapsedSec : nil,
+                cueTimeSec: playingTransitionPlan?.transitionStartSec ?? playing.currentAnalysis(in: library)?.outroCueSec,
                 cueLabel: "OUT",
                 isNextDeck: false,
-                status: model.currentDeckDisplayStatus,
-                meter: model.audioEngine.currentDeckMeter
+                status: playing.currentDisplayStatus(in: library),
+                meter: playing.session.currentDeckMeter
             )
 
             deckWaveformRow(
                 title: "Next",
-                value: formatDuration(model.currentMixPlan?.nextTrackStartOffsetSec ?? model.nextDeckAnalysis?.introCueSec ?? 0),
-                track: model.nextDeckDisplayTrack,
-                analysis: model.nextDeckAnalysis,
-                elapsedSec: nil,
-                cueTimeSec: model.currentMixPlan?.nextTrackStartOffsetSec ?? model.nextDeckAnalysis?.introCueSec,
+                value: playing.session.queuedTrack != nil
+                    ? formatDuration(playing.session.queuedElapsedSec)
+                    : formatDuration(playingTransitionPlan?.nextTrackStartOffsetSec ?? playing.nextAnalysis(in: library)?.introCueSec ?? 0),
+                track: playing.nextDisplayTrack,
+                analysis: playing.nextAnalysis(in: library),
+                elapsedSec: playing.session.queuedTrack != nil
+                    ? playing.session.queuedElapsedSec
+                    : nil,
+                cueTimeSec: playingTransitionPlan?.nextTrackStartOffsetSec ?? playing.nextAnalysis(in: library)?.introCueSec,
                 cueLabel: "IN",
                 isNextDeck: true,
-                status: model.nextDeckDisplayStatus,
-                meter: model.audioEngine.nextDeckMeter
+                status: playing.nextDisplayStatus(in: library),
+                meter: playing.session.queuedDeckMeter
             )
         }
-        .padding(10)
+        .padding(8)
         .background(
             Color(nsColor: .textBackgroundColor).opacity(0.35),
             in: RoundedRectangle(cornerRadius: 8)
@@ -89,6 +223,14 @@ extension ContentView {
                 .stroke(.separator.opacity(0.45), lineWidth: 1)
         )
         .accessibilityLabel("Playing waveform stack")
+    }
+
+    func transitionEvidenceText(_ plan: MixPlan) -> String {
+        let style = plan.style.rawValue.replacingOccurrences(of: "_", with: " ")
+        let bars = plan.transitionBarCount.map { $0 == 1 ? "1 bar" : "\($0) bars" } ?? "seconds fallback"
+        let duration = formatDuration(max(0, plan.transitionEndSec - plan.transitionStartSec))
+        let source = plan.transitionTimingSource == .beatGrid ? "GRID" : "SECONDS"
+        return "\(style) · \(bars) · \(duration) · \(source) · OUT \(formatDuration(plan.transitionStartSec)) · IN \(formatDuration(plan.nextTrackStartOffsetSec))"
     }
 
     func deckWaveformRow(
@@ -123,7 +265,7 @@ extension ContentView {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            .frame(width: 124, alignment: .leading)
+            .frame(width: 110, alignment: .leading)
 
             trackWaveformStrip(
                 title: title,
@@ -134,7 +276,7 @@ extension ContentView {
                 cueLabel: cueLabel,
                 isNextDeck: isNextDeck
             )
-            .frame(height: 118)
+            .frame(height: 58)
         }
     }
 

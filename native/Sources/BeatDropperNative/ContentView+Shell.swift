@@ -1,4 +1,4 @@
-import BeatDropperCore
+import BeatDropperApplication
 import SwiftUI
 
 extension ContentView {
@@ -17,30 +17,19 @@ extension ContentView {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider()
+            playbackControlBar
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(5)
         }
-        .frame(
-            minWidth: AppLayoutMetrics.minimumContentWidth,
-            minHeight: AppLayoutMetrics.minimumContentHeight
-        )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     var mainStage: some View {
-        VStack(spacing: 12) {
-            if shouldShowMixMonitor {
-                mixMonitor
-                    .frame(height: 360)
-                    .clipped()
-                    .layoutPriority(3)
-            }
+        ScrollView(.vertical, showsIndicators: true) {
             workspaceContent
-                .frame(minHeight: 0, maxHeight: .infinity)
+                .frame(minHeight: 620, alignment: .top)
                 .layoutPriority(1)
-            if shouldShowStatusBar {
-                statusBar
-                    .fixedSize(horizontal: false, vertical: true)
-                    .layoutPriority(2)
-            }
         }
         .padding(10)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -48,73 +37,128 @@ extension ContentView {
     }
 
     var toolbar: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("BeatDropper")
-                    .font(.title2.weight(.semibold))
-                if let analysisQueueStatus = model.analysisQueueStatus {
-                    Text(analysisQueueStatus)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Picker("Mode", selection: $model.workspaceMode) {
-                ForEach(NativeWorkspaceMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 190)
-            .accessibilityLabel("Workspace mode")
-
-            Spacer()
-
-            Button("New Set", systemImage: "folder") {
-                model.newSet()
-            }
-            .keyboardShortcut("o", modifiers: [.command])
-            .help("Start a new set from selected audio files")
-
-            if !model.playlist.isEmpty {
-                Button("Add Tracks", systemImage: "plus.circle") {
-                    model.addTracks()
-                }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-                .help("Add tracks to the current set")
-            }
-
-            Button("Import Folder", systemImage: "folder.badge.plus") {
-                model.importFolder()
-            }
-            .keyboardShortcut("i", modifiers: [.command, .shift])
-            .help("Import a music folder into the library")
-
-            if model.workspaceMode == .playing || !model.isLibraryBrowserVisible {
-                Button("Library", systemImage: "rectangle.stack") {
-                    model.workspaceMode = .creative
-                    model.isLibraryBrowserVisible = true
-                }
-                .help("Show library browser")
-            }
-
-            if model.workspaceMode == .playing {
-                Button(model.isInspectorVisible ? "Hide Inspector" : "Inspector", systemImage: "sidebar.right") {
-                    model.isInspectorVisible.toggle()
-                }
-                .keyboardShortcut("3", modifiers: [.command])
-                .help(model.isInspectorVisible ? "Hide mix inspector" : "Show mix inspector")
-            }
-
+        ViewThatFits(in: .horizontal) {
+            toolbarWideLayout
+            toolbarCompactLayout
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .accessibilityLabel("Primary toolbar")
     }
 
+    var toolbarWideLayout: some View {
+        HStack(spacing: 10) {
+            toolbarBrand
+            workspaceModePicker
+
+            Spacer()
+
+            Button("New Set", systemImage: "folder") {
+                model.libraryActions.newSet()
+            }
+            .keyboardShortcut("o", modifiers: [.command])
+            .help("Start a new set from selected audio files")
+
+            if !library.playlist.isEmpty {
+                Button("Add Tracks", systemImage: "plus.circle") {
+                    model.libraryActions.addTracks()
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .help("Add tracks to the current set")
+            }
+
+            Button("Import Folder", systemImage: "folder.badge.plus") {
+                model.libraryActions.importFolder()
+            }
+            .keyboardShortcut("i", modifiers: [.command, .shift])
+            .help("Import a music folder into the library")
+
+            if navigation.workspaceMode == .playing || !navigation.isLibraryBrowserVisible {
+                Button("Library", systemImage: "rectangle.stack") {
+                    navigation.workspaceMode = .creative
+                    navigation.isLibraryBrowserVisible = true
+                }
+                .help("Show library browser")
+            }
+
+            if navigation.workspaceMode == .playing {
+                Button(navigation.isInspectorVisible ? "Hide Inspector" : "Inspector", systemImage: "sidebar.right") {
+                    navigation.isInspectorVisible.toggle()
+                }
+                .keyboardShortcut("3", modifiers: [.command])
+                .help(navigation.isInspectorVisible ? "Hide mix inspector" : "Show mix inspector")
+            }
+
+        }
+    }
+
+    var toolbarCompactLayout: some View {
+        HStack(spacing: 10) {
+            toolbarBrand
+            workspaceModePicker
+                .frame(width: 170)
+            Spacer(minLength: 4)
+            Menu("Actions", systemImage: "ellipsis.circle") {
+                Button("New Set", systemImage: "folder") {
+                    model.libraryActions.newSet()
+                }
+                .keyboardShortcut("o", modifiers: [.command])
+
+                if !library.playlist.isEmpty {
+                    Button("Add Tracks", systemImage: "plus.circle") {
+                        model.libraryActions.addTracks()
+                    }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+                }
+
+                Button("Import Folder", systemImage: "folder.badge.plus") {
+                    model.libraryActions.importFolder()
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+
+                Button("Show Library", systemImage: "rectangle.stack") {
+                    navigation.workspaceMode = .creative
+                    navigation.isLibraryBrowserVisible = true
+                }
+
+                if navigation.workspaceMode == .playing {
+                    Button(navigation.isInspectorVisible ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.right") {
+                        navigation.isInspectorVisible.toggle()
+                    }
+                    .keyboardShortcut("3", modifiers: [.command])
+                }
+            }
+            .help("Set, import, library, and inspector actions")
+        }
+    }
+
+    var toolbarBrand: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("BeatDropper")
+                .font(.title2.weight(.semibold))
+            if let analysisQueueStatus = library.analysisQueueStatus {
+                Text(analysisQueueStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    var workspaceModePicker: some View {
+        Picker("Mode", selection: $navigation.workspaceMode) {
+            ForEach(NativeWorkspaceMode.allCases) { mode in
+                Text(mode.rawValue).tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .frame(width: 190)
+        .accessibilityLabel("Workspace mode")
+    }
+
     @ViewBuilder
     var workspaceContent: some View {
-        if model.workspaceMode == .creative {
+        if navigation.workspaceMode == .creative {
             creativeWorkspace
         } else {
             playingWorkspace
@@ -123,8 +167,10 @@ extension ContentView {
 
     var playingWorkspace: some View {
         VStack(spacing: 12) {
-            playbackControlBar
-                .fixedSize(horizontal: false, vertical: true)
+            mixMonitor
+                .frame(height: 326)
+                .clipped()
+                .layoutPriority(3)
 
             playlistPane
                 .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
@@ -138,7 +184,7 @@ extension ContentView {
     }
 
     var shouldShowInspectorDrawer: Bool {
-        model.workspaceMode == .playing && model.isInspectorVisible
+        navigation.workspaceMode == .playing && navigation.isInspectorVisible
     }
 
     var inspectorDrawer: some View {

@@ -8,7 +8,7 @@ BeatDropper는 사용자가 직접 고른 로컬 음악 라이브러리와 세�
 ### 1) Native macOS App (`native/Sources/BeatDropperNative`)
 - SwiftUI/AppKit 기반 macOS window, command menu, Settings scene
 - Finder Open With, drag-and-drop, file/folder import
-- DJ workspace: current deck, next deck, AI mix point, playlist, library browser, optional inspector
+- DJ workspace: current deck → transition decision → next deck, compact set flow, preparation studio, library browser, optional evidence inspector, shared persistent transport
 - `NativeAudioEngine`: AVAudioEngine two-deck playback, per-deck meters, master gain, equal-power crossfade, device/configuration recovery
 - `BeatDropperAppModel`: playlist/library orchestration, analysis queue draining, planner request scheduling, missing-file/relink workflows
 
@@ -19,6 +19,7 @@ BeatDropper는 사용자가 직접 고른 로컬 음악 라이브러리와 세�
 - Native DSP analyzer for waveform detail, energy, spectral bands, transient markers, BPM, beat/bar/phrase grids, cue candidates, and quality warnings
 - Bounded analysis queue and large-library stress coverage
 - Planner evidence builders: compact `analysisSummary`, `pairContext`, candidate ranking, deterministic native fallback planner
+- `BeatAlignedTransitionPolicy`: one 4/4 timing policy shared by AI, fallback, and manual Next, including phrase snapping, synchronized tempo, extreme-BPM downgrade, and explicitly annotated seconds fallback
 
 ### 3) AI Mix Planner Bridge
 - Native app bundles `scripts/codex-mix-planner.cjs` inside app resources.
@@ -41,23 +42,29 @@ BeatDropper native UI는 같은 기능을 한 화면에 모두 노출하는 구�
   - current deck, next deck, transition/mix point, playback state, meters
   - 현재 세트의 playlist 순서와 최소한의 mix-ready 정보
   - AI mix timing 결과와 confidence 같은 즉시 판단 가능한 값
+  - 두 모드에서 위치가 바뀌지 않는 current track/progress/AI Mix/master transport
 - 메인 화면에서 피해야 하는 것:
   - raw DSP point counts, JSON/debug evidence, long reasoning text
   - saved-set 관리 form, library maintenance, relink/rescan bulk actions
   - 사용법 설명 문장이나 기능 홍보성 문구
 
 ### 2) Creative Mode
-- 목적: 사용자가 자신의 취향대로 라이브러리와 플레이리스트를 구성하고, AI가 나중에 playing할 때 참고할 준비 데이터를 세팅하는 모드.
+- 목적: 사용자가 자신의 취향대로 라이브러리와 플레이리스트를 구성하고, AI가 나중에 playing할 때 참고할 준비 데이터를 세팅하며, 준비한 hot cue를 키보드로 리허설하는 모드.
 - 다뤄야 하는 것:
   - folder/library browsing, saved taste playlist 구성, playlist ordering
   - BPM/beat grid 확인과 향후 BPM 맞추기 보정
   - hot cue, intro/outro, phrase boundary, energy/cue preference 같은 user-authored hints
+  - Prepare/Perform 전환, 8개 hot-cue slot, focus-aware keyboard trigger/set/clear, cue edit Undo
   - missing file relink, folder rescan, analysis refresh 같은 maintenance
 - AI의 역할:
   - 취향이나 playlist 선택을 대신하지 않는다.
   - 사용자가 만든 set과 cue/hint/DSP evidence를 참고해서 transition timing, fade style, tempo sync, energy strategy를 결정한다.
 
-이 원칙상 Playing Mode의 메인 화면은 performance surface이고, Creative Mode는 preparation surface다. 패널, sheet, inspector, settings는 Creative Mode와 세부 검증을 위한 공간으로 우선 배치한다.
+이 원칙상 Playing Mode의 메인 화면은 set/transition performance surface이고, Creative Mode는 preparation 및 hot-cue rehearsal surface다. 패널, sheet, inspector, settings는 Creative Mode와 세부 검증을 위한 공간으로 우선 배치한다.
+
+2026-08-16 native redesign은 이 원칙을 실제 화면 계층으로 반영했다. Playing은 전환 판단을 hero surface로 올리고 DSP 근거는 inspector에서 필요할 때만 연다. Creative는 waveform/cue/beat-grid 준비와 saved set/library/energy flow를 한 작업 흐름으로 묶는다. 공통 transport는 workspace 외부의 window 하단에 고정되고, 작은 창에서는 workspace만 세로 스크롤된다.
+
+The Playing transition card now keeps the audio engine's active plan visible throughout a crossfade and shows style, bar count, calculated duration, timing source, OUT/IN points, and both deck positions. A queued manual Next waits for the first compatible bar instead of starting an arbitrary fixed-second fade.
 
 ## 실행 및 검증 루틴
 1. `npm run native:build`
@@ -70,4 +77,4 @@ BeatDropper native UI는 같은 기능을 한 화면에 모두 노출하는 구�
 - Developer ID signing identity와 Apple notary credentials 준비
 - `npm run native:release`로 notarized ZIP/DMG 생성, strict release verification PASS, source-provenance-bound smoke evidence 확보
 - clean-machine Gatekeeper 검증
-- native-only 프로그램 디자인 재설계와 실제 사용 세션 기반 UX 검증
+- 실제 DJ 세션에서 transition decision 가독성, inspector 사용 빈도, energy-flow 효용을 관찰해 밀도와 기본값 조정
