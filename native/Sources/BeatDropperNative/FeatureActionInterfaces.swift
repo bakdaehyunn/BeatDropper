@@ -34,6 +34,10 @@ protocol CreativeFeatureActionHandling: AnyObject {
     func setCreativeBPMOverride(_ bpm: Double)
     func clearCreativeBPMOverride()
     func addCreativeHotCue(kind: TrackPreparationCueKind)
+    func setCreativeHotCue(slotIndex: Int)
+    func triggerCreativeHotCue(slotIndex: Int)
+    func clearCreativeHotCue(slotIndex: Int)
+    func undoLastCreativeHotCueEdit()
     func removeCreativeHotCue(_ cue: TrackPreparationCue)
 }
 

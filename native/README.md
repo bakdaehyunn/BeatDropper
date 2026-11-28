@@ -35,7 +35,7 @@ BeatDropper is a native macOS desktop app built with SwiftUI, AppKit, AVAudioEng
   - phrase-compatible OUT/IN snapping, synchronized-BPM duration, extreme-tempo downgrade, and seconds fallback only when BPM/bar-grid evidence is unreliable
   - scheduled AI mix execution based on planner transition timing
   - Playing workspace with current deck → transition decision → next deck hierarchy, stacked DSP waveforms, live positions for both decks, style/bar/duration/timing-source/OUT/IN evidence, compact set flow, and an on-demand evidence inspector
-  - Creative workspace with waveform/cue preparation, BPM-backed beat-grid correction, saved-set building, library search, and analysis-derived energy flow
+  - Creative workspace with Prepare/Perform modes, waveform/cue preparation, eight numbered hot-cue pads, focus-aware keyboard DJ controls, BPM-backed beat-grid correction, saved-set building, library search, and analysis-derived energy flow
   - one persistent bottom transport shared by both workspaces, including current track, progress, previous/play/next, AI Mix state, and master output
   - responsive toolbar/workspace layouts at the 760 × 520 minimum window size, with workspace-only scrolling so transport remains anchored
   - standard macOS Settings scene for fade duration, master gain, and AI mode
@@ -392,13 +392,14 @@ Status: first pass implemented.
 - Fake/underimplemented agent options were avoided.
 - Mix settings now live in the standard macOS Settings scene instead of a main-toolbar popover, keeping the DJ workspace focused while preserving fade, master gain, and AI mix mode controls.
 - Native command menus cover file import, set editing, library maintenance, playback, AI mix planning, saved sets, and workspace pane toggles with keyboard shortcuts.
+- Creative Perform mode maps `1–8` to hot-cue trigger, `Shift+1–8` to set/replace, `Option+1–8` to clear, `T` to tap BPM, `[`/`]` to preview seek, and `N` to beat-aligned Next. Text entry and sheets suppress these commands, cue edits are undoable, legacy cues migrate into available slots, and cue jumps are blocked during crossfades.
 - Finder-opened audio files and music folders now enter the same native library, current-set persistence, and DSP analysis queue as in-app imports.
 - Dropped audio files and music folders follow the same native import path, with only a transient drop highlight added to the workspace.
 - Main panes, icon-only playlist controls, output meters, and transport controls have explicit accessibility labels for VoiceOver and keyboard-oriented use.
 - Packaged-app smoke launch evidence is available through `npm run native:smoke`.
 - Packaged-app external import evidence is available through `npm run native:stress:open-import`.
 - Packaged-app session evidence is available through `npm run native:stress:session`.
-- Remaining production work: visual polish, accessibility, and longer real-session usability passes.
+- Remaining production work: customizable shortcut mapping, MIDI input, visual polish, accessibility verification, and longer real-session usability passes.
 
 ### Phase 7: Packaging
 

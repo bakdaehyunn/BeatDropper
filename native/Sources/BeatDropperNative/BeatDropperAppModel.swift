@@ -18,6 +18,7 @@ final class BeatDropperAppModel: ObservableObject {
     let planningActions: MixPlanningFeatureController
     let reviewActions: MixReviewFeatureController
     let settingsActions: SettingsFeatureController
+    let performanceCommands: PerformanceCommandRouter
 
     private var featureCancellables: Set<AnyCancellable> = []
 
@@ -77,13 +78,20 @@ final class BeatDropperAppModel: ObservableObject {
             transitionExecutor: playingActions
         )
         self.planningActions = planningActions
-        self.creativeActions = CreativeFeatureController(
+        let creativeActions = CreativeFeatureController(
             creative: creative,
             library: library,
             playing: playing,
             libraryActions: libraryActions,
             shell: shell,
             clock: clock
+        )
+        self.creativeActions = creativeActions
+        self.performanceCommands = PerformanceCommandRouter(
+            navigation: navigation,
+            creative: creative,
+            creativeActions: creativeActions,
+            playingActions: playingActions
         )
         self.settingsActions = SettingsFeatureController(
             shell: shell,

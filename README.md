@@ -22,9 +22,11 @@ The goal is not to replace a DJ's taste. The goal is to give the DJ a focused as
 BeatDropper is organized around two native macOS workspaces:
 
 - `Playing`: performance mode organized as current deck → transition decision → next deck, with stacked waveforms, a compact set-flow queue, and evidence available through the inspector.
-- `Creative`: preparation mode for waveform/cue editing, BPM-backed beat-grid correction, saved sets, library search, and set energy flow.
+- `Creative`: preparation and keyboard-performance workspace for waveform/cue editing, eight hot-cue slots, BPM-backed beat-grid correction, saved sets, library search, and set energy flow.
 
 Both modes share one persistent bottom transport for the current track, progress, previous/play/next controls, AI Mix state, and master output. The product UI remains native SwiftUI; no browser or secondary desktop runtime is part of the app repository.
+
+Creative `Perform` mode provides focus-aware keyboard DJ controls: `1–8` trigger hot cues, `Shift+1–8` set or replace them, `Option+1–8` clears with Undo available, `T` taps BPM, `[`/`]` seek the preview, and `N` requests beat-aligned Next. Performance shortcuts pause while a text field or sheet has focus and hot-cue jumps are locked during active crossfades so transition DSP state remains authoritative.
 
 The library and saved sets are user-taste surfaces. AI is used for transition timing, fade style, tempo-sync strategy, and mix evidence, not for choosing the user's taste.
 

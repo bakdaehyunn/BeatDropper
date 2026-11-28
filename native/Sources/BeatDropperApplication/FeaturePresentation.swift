@@ -164,6 +164,12 @@ public extension CreativeFeature {
         return library.preparation(forTrackID: trackID)
     }
 
+    func hotCue(inSlot slotIndex: Int, library: LibraryFeature) -> TrackPreparationCue? {
+        trackPreparation(in: library).hotCue(inSlot: slotIndex)
+    }
+
+    var isPerformanceMode: Bool { workspaceMode == .perform }
+
     func effectiveBPM(in library: LibraryFeature) -> Double? {
         guard let track = preparationTrack(in: library) else { return nil }
         return library.effectiveBPM(

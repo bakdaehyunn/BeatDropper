@@ -202,6 +202,84 @@ struct BeatDropperAppModelPlaybackTests {
     }
 
     @Test
+    func hotCueSlotsSetReplaceClearAndUndoWithoutLosingPreparationData() {
+        let audio = FakeAudioPlayback()
+        let store = RecordingLibraryRepository()
+        let model = makeModel(audio: audio, store: store)
+        let imported = importedTrack(id: "hot-cues")
+        install(imported, in: model)
+        model.creative.selectedCueKind = .intro
+        audio.update(PlaybackSessionState(mode: .paused, currentTrack: imported.track, currentElapsedSec: 12))
+
+        model.creativeActions.setCreativeHotCue(slotIndex: 3)
+        #expect(model.library.preparation(forTrackID: imported.id).hotCue(inSlot: 3)?.timeSec == 12)
+        #expect(model.library.preparation(forTrackID: imported.id).hotCue(inSlot: 3)?.kind == .intro)
+
+        model.creative.selectedCueKind = .drop
+        audio.update(PlaybackSessionState(mode: .playing, currentTrack: imported.track, currentElapsedSec: 48))
+        model.creativeActions.setCreativeHotCue(slotIndex: 3)
+        #expect(model.library.preparation(forTrackID: imported.id).hotCues.count == 1)
+        #expect(model.library.preparation(forTrackID: imported.id).hotCue(inSlot: 3)?.timeSec == 48)
+        #expect(model.creative.canUndoHotCueEdit)
+
+        model.creativeActions.undoLastCreativeHotCueEdit()
+        #expect(model.library.preparation(forTrackID: imported.id).hotCue(inSlot: 3)?.timeSec == 12)
+        #expect(model.library.preparation(forTrackID: imported.id).hotCue(inSlot: 3)?.kind == .intro)
+
+        model.creativeActions.clearCreativeHotCue(slotIndex: 3)
+        #expect(model.library.preparation(forTrackID: imported.id).hotCue(inSlot: 3) == nil)
+        model.creativeActions.undoLastCreativeHotCueEdit()
+        #expect(model.library.preparation(forTrackID: imported.id).hotCue(inSlot: 3)?.timeSec == 12)
+        #expect(store.savedStates.last?.trackRecords.first?.preparation.hotCue(inSlot: 3) != nil)
+    }
+
+    @Test
+    func hotCueTriggerUsesPlaybackBoundaryAndIsLockedDuringCrossfade() {
+        let audio = FakeAudioPlayback()
+        let model = makeModel(audio: audio)
+        let imported = importedTrack(id: "hot-cue-trigger")
+        install(imported, in: model)
+        model.libraryActions.updatePreparation(forTrackID: imported.id) {
+            $0.hotCues = [TrackPreparationCue(
+                kind: .drop,
+                timeSec: 36,
+                label: "Drop",
+                slotIndex: 1
+            )]
+        }
+
+        model.creativeActions.triggerCreativeHotCue(slotIndex: 1)
+        #expect(audio.previewRequests.last?.trackID == imported.id)
+        #expect(audio.previewRequests.last?.offset == 36)
+
+        let requestCount = audio.previewRequests.count
+        audio.update(PlaybackSessionState(
+            mode: .crossfading,
+            currentTrack: imported.track,
+            queuedTrack: Track(id: "next", title: "Next", durationSec: 90, format: .wav)
+        ))
+        model.creativeActions.triggerCreativeHotCue(slotIndex: 1)
+        #expect(audio.previewRequests.count == requestCount)
+        #expect(model.shell.notice == "Hot cues are locked during a transition")
+    }
+
+    @Test
+    func performanceRouterOnlyDispatchesInsideCreativePerformMode() {
+        let audio = FakeAudioPlayback()
+        let model = makeModel(audio: audio)
+        let imported = importedTrack(id: "router")
+        install(imported, in: model)
+        audio.update(PlaybackSessionState(mode: .paused, currentTrack: imported.track, currentElapsedSec: 24))
+
+        #expect(!model.performanceCommands.dispatch(.setHotCue(2)))
+        model.navigation.workspaceMode = .creative
+        #expect(!model.performanceCommands.dispatch(.setHotCue(2)))
+        model.creative.workspaceMode = .perform
+        #expect(model.performanceCommands.dispatch(.setHotCue(2)))
+        #expect(model.library.preparation(forTrackID: imported.id).hotCue(inSlot: 2)?.timeSec == 24)
+    }
+
+    @Test
     func clearPlaylistStopsPlaybackClearsPlanningAndPersistsEmptySet() {
         let audio = FakeAudioPlayback()
         let store = RecordingLibraryRepository()

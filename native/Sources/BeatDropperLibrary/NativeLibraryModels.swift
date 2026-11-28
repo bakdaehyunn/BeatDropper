@@ -2,6 +2,7 @@ import Foundation
 import BeatDropperDomain
 
 public let nativeLibraryStateSchemaVersion = 1
+public let performanceHotCueSlotCount = 8
 
 public enum TrackPreparationCueKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case intro
@@ -33,17 +34,22 @@ public struct TrackPreparationCue: Codable, Hashable, Identifiable, Sendable {
     public var kind: TrackPreparationCueKind
     public var timeSec: Double
     public var label: String
+    /// One-based keyboard/performance slot. Optional for backward-compatible
+    /// decoding of preparation data written before hot-cue slots existed.
+    public var slotIndex: Int?
 
     public init(
         id: String = UUID().uuidString,
         kind: TrackPreparationCueKind,
         timeSec: Double,
-        label: String
+        label: String,
+        slotIndex: Int? = nil
     ) {
         self.id = id
         self.kind = kind
         self.timeSec = timeSec
         self.label = label
+        self.slotIndex = slotIndex
     }
 }
 
@@ -59,6 +65,34 @@ public struct TrackPreparation: Codable, Hashable, Sendable {
     ) {
         self.bpmOverride = bpmOverride
         self.hotCues = hotCues
+    }
+
+    public func hotCue(inSlot slotIndex: Int) -> TrackPreparationCue? {
+        hotCues.first { $0.slotIndex == slotIndex }
+    }
+
+    /// Assigns legacy or duplicate cues to the first free performance slots.
+    /// Cues beyond the eight-slot performance surface remain preserved with no
+    /// slot so old data is never discarded by migration.
+    public mutating func normalizeHotCueSlots(slotCount: Int = performanceHotCueSlotCount) {
+        let validSlots = 1...max(1, slotCount)
+        var occupied = Set<Int>()
+        for index in hotCues.indices {
+            guard let slot = hotCues[index].slotIndex,
+                  validSlots.contains(slot),
+                  !occupied.contains(slot)
+            else {
+                hotCues[index].slotIndex = nil
+                continue
+            }
+            occupied.insert(slot)
+        }
+
+        var availableSlots = validSlots.filter { !occupied.contains($0) }.makeIterator()
+        for index in hotCues.indices where hotCues[index].slotIndex == nil {
+            guard let slot = availableSlots.next() else { break }
+            hotCues[index].slotIndex = slot
+        }
     }
 }
 
@@ -119,6 +153,7 @@ public struct NativeTrackRecord: Codable, Hashable, Identifiable, Sendable {
         self.addedAt = try container.decode(String.self, forKey: .addedAt)
         self.updatedAt = try container.decode(String.self, forKey: .updatedAt)
         self.preparation = try container.decodeIfPresent(TrackPreparation.self, forKey: .preparation) ?? .empty
+        self.preparation.normalizeHotCueSlots()
     }
 }
 

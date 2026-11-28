@@ -11,8 +11,8 @@ struct ContentView: View {
     @EnvironmentObject var navigation: AppNavigation
     @EnvironmentObject var shell: AppShellFeature
     @State var isFileDropTargeted = false
-    @State var creativeCueKind: TrackPreparationCueKind = .drop
     @State var creativeBPMDraft = ""
+    @State var isPerformanceShortcutHelpPresented = false
     @State var mixReviewExportPreview: MixReviewExportPreview?
     @State var mixReviewImportedArtifactPreview: ImportedMixReviewArtifact?
     @State var mixReviewImportedArtifactComparison: ImportedMixReviewArtifactComparison?

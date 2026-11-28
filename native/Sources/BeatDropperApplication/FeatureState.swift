@@ -11,6 +11,12 @@ public enum NativeWorkspaceMode: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
 }
 
+public enum CreativeWorkspaceMode: String, CaseIterable, Identifiable, Sendable {
+    case prepare = "Prepare"
+    case perform = "Perform"
+    public var id: String { rawValue }
+}
+
 @MainActor
 public final class PlayingFeature: ObservableObject {
     @Published public private(set) var session: PlaybackSessionState
@@ -122,8 +128,34 @@ public final class CreativeFeature: ObservableObject {
     @Published public var previewPositionSec: Double = 0
     @Published public var bpmTapEstimate: Double?
     @Published public var bpmTapCount = 0
+    @Published public var workspaceMode: CreativeWorkspaceMode = .prepare
+    @Published public var selectedCueKind: TrackPreparationCueKind = .drop
+    @Published public private(set) var canUndoHotCueEdit = false
     public var bpmTapDates: [Date] = []
+    private var hotCueUndoSnapshot: HotCueUndoSnapshot?
     public init() {}
+
+    public func registerHotCueUndo(trackID: String, hotCues: [TrackPreparationCue]) {
+        hotCueUndoSnapshot = HotCueUndoSnapshot(trackID: trackID, hotCues: hotCues)
+        canUndoHotCueEdit = true
+    }
+
+    public func takeHotCueUndoSnapshot() -> (trackID: String, hotCues: [TrackPreparationCue])? {
+        guard let snapshot = hotCueUndoSnapshot else { return nil }
+        hotCueUndoSnapshot = nil
+        canUndoHotCueEdit = false
+        return (snapshot.trackID, snapshot.hotCues)
+    }
+
+    public func clearHotCueUndo() {
+        hotCueUndoSnapshot = nil
+        canUndoHotCueEdit = false
+    }
+}
+
+private struct HotCueUndoSnapshot {
+    var trackID: String
+    var hotCues: [TrackPreparationCue]
 }
 
 @MainActor

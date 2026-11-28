@@ -9,7 +9,7 @@ extension ContentView {
                 Divider()
                 creativePreviewTransportBar
             }
-                .frame(height: 304)
+                .frame(height: 370)
                 .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
@@ -276,44 +276,159 @@ extension ContentView {
     }
 
     var creativeCueControls: some View {
-        HStack(spacing: 8) {
-            Picker("Cue", selection: $creativeCueKind) {
-                ForEach(TrackPreparationCueKind.allCases) { kind in
-                    Text(kind.displayName).tag(kind)
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Label("Hot Cues", systemImage: "square.grid.4x3.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                Picker("Creative mode", selection: $creative.workspaceMode) {
+                    ForEach(CreativeWorkspaceMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 170)
+                .accessibilityLabel("Creative workspace mode")
+
+                Label(
+                    creative.isPerformanceMode ? "Keyboard Active" : "Keyboard Off",
+                    systemImage: creative.isPerformanceMode ? "keyboard.fill" : "keyboard"
+                )
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(creative.isPerformanceMode ? Color.green : Color.secondary)
+
+                Spacer(minLength: 8)
+
+                Picker("Cue type", selection: $creative.selectedCueKind) {
+                    ForEach(TrackPreparationCueKind.allCases) { kind in
+                        Text(kind.displayName).tag(kind)
+                    }
+                }
+                .frame(width: 118)
+                .accessibilityLabel("Hot cue type")
+
+                Button("Undo", systemImage: "arrow.uturn.backward") {
+                    model.creativeActions.undoLastCreativeHotCueEdit()
+                }
+                .disabled(!creative.canUndoHotCueEdit)
+                .help("Undo the last hot cue edit")
+
+                Button {
+                    isPerformanceShortcutHelpPresented.toggle()
+                } label: {
+                    Image(systemName: "questionmark.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("Show performance keyboard shortcuts")
+                .popover(isPresented: $isPerformanceShortcutHelpPresented, arrowEdge: .bottom) {
+                    performanceShortcutHelp
                 }
             }
-            .labelsHidden()
-            .frame(width: 120)
+            .controlSize(.small)
 
-            Button("Add Cue", systemImage: "mappin.and.ellipse") {
-                model.creativeActions.addCreativeHotCue(kind: creativeCueKind)
-            }
-            .help("Add a prep hot cue at the current preview position")
-
-            Divider()
-                .frame(height: 20)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(creative.trackPreparation(in: library).hotCues) { cue in
-                        Button("\(cue.label) \(formatDuration(cue.timeSec))") {
-                            model.creativeActions.previewCreativeTrack(at: cue.timeSec)
-                        }
-                        .controlSize(.small)
-                        .help("Preview \(cue.label)")
-
-                        centeredIconButton(
-                            systemImage: "xmark.circle",
-                            help: "Remove \(cue.label)",
-                            accessibilityLabel: "Remove \(cue.label) cue"
-                        ) {
-                            model.creativeActions.removeCreativeHotCue(cue)
-                        }
-                    }
+            HStack(spacing: 7) {
+                ForEach(1...performanceHotCueSlotCount, id: \.self) { slotIndex in
+                    creativeHotCuePad(slotIndex: slotIndex)
+                        .frame(maxWidth: .infinity)
                 }
             }
         }
-        .controlSize(.small)
+    }
+
+    @ViewBuilder
+    func creativeHotCuePad(slotIndex: Int) -> some View {
+        let cue = creative.hotCue(inSlot: slotIndex, library: library)
+        let isActive = cue.map {
+            abs(creative.playbackPosition(in: library, playing: playing) - $0.timeSec) < 0.35
+        } ?? false
+        let accent = cue.map { cueColor($0.kind) } ?? Color.secondary
+
+        Button {
+            if cue == nil {
+                model.creativeActions.setCreativeHotCue(slotIndex: slotIndex)
+            } else {
+                model.creativeActions.triggerCreativeHotCue(slotIndex: slotIndex)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text("\(slotIndex)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 18, height: 18)
+                        .background(accent, in: RoundedRectangle(cornerRadius: 4))
+                    Spacer(minLength: 2)
+                    Text(cue.map { formatDuration($0.timeSec) } ?? "--:--")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Text(cue?.label ?? "Set cue")
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                Text(cue == nil ? "⇧\(slotIndex) to set" : "Key \(slotIndex)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .background(
+                isActive ? accent.opacity(0.28) : Color(nsColor: .textBackgroundColor).opacity(0.34),
+                in: RoundedRectangle(cornerRadius: 7)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7)
+                    .stroke(isActive ? accent : accent.opacity(cue == nil ? 0.18 : 0.48), lineWidth: isActive ? 2 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(creative.preparationTrack(in: library) == nil)
+        .contextMenu {
+            Button(cue == nil ? "Set Hot Cue \(slotIndex)" : "Replace Hot Cue \(slotIndex)") {
+                model.creativeActions.setCreativeHotCue(slotIndex: slotIndex)
+            }
+            Button("Clear Hot Cue \(slotIndex)", role: .destructive) {
+                model.creativeActions.clearCreativeHotCue(slotIndex: slotIndex)
+            }
+            .disabled(cue == nil)
+        }
+        .accessibilityLabel(cue.map { "Hot cue \(slotIndex), \($0.label)" } ?? "Hot cue \(slotIndex), empty")
+        .accessibilityValue(cue.map { formatDuration($0.timeSec) } ?? "Not set")
+        .accessibilityHint(cue == nil ? "Sets a hot cue at the current playhead" : "Jumps playback to this hot cue")
+        .help(cue == nil ? "Shift-\(slotIndex) sets this cue" : "Press \(slotIndex) to trigger · Option-\(slotIndex) to clear")
+    }
+
+    var performanceShortcutHelp: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Performance Keyboard")
+                .font(.headline)
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 7) {
+                shortcutHelpRow("1–8", "Trigger hot cue")
+                shortcutHelpRow("Shift 1–8", "Set or replace hot cue")
+                shortcutHelpRow("Option 1–8", "Clear hot cue")
+                shortcutHelpRow("T", "Tap BPM")
+                shortcutHelpRow("[  ]", "Seek preview by five seconds")
+                shortcutHelpRow("N", "Beat-aligned next track")
+            }
+            Text("Shortcuts are active only in Creative · Perform mode and pause automatically while typing.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(width: 330)
+    }
+
+    @ViewBuilder
+    func shortcutHelpRow(_ key: String, _ action: String) -> some View {
+        GridRow {
+            Text(key)
+                .font(.caption.monospaced().weight(.semibold))
+            Text(action)
+                .font(.caption)
+        }
     }
 
     var parsedCreativeBPMDraft: Double? {

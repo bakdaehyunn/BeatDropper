@@ -150,6 +150,7 @@ final class LibraryFeatureController: LibraryFeatureActionHandling {
             creative.bpmTapDates.removeAll()
             creative.bpmTapEstimate = nil
             creative.bpmTapCount = 0
+            creative.clearHotCueUndo()
         }
     }
 

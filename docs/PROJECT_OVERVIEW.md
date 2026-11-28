@@ -49,17 +49,18 @@ BeatDropper native UI는 같은 기능을 한 화면에 모두 노출하는 구�
   - 사용법 설명 문장이나 기능 홍보성 문구
 
 ### 2) Creative Mode
-- 목적: 사용자가 자신의 취향대로 라이브러리와 플레이리스트를 구성하고, AI가 나중에 playing할 때 참고할 준비 데이터를 세팅하는 모드.
+- 목적: 사용자가 자신의 취향대로 라이브러리와 플레이리스트를 구성하고, AI가 나중에 playing할 때 참고할 준비 데이터를 세팅하며, 준비한 hot cue를 키보드로 리허설하는 모드.
 - 다뤄야 하는 것:
   - folder/library browsing, saved taste playlist 구성, playlist ordering
   - BPM/beat grid 확인과 향후 BPM 맞추기 보정
   - hot cue, intro/outro, phrase boundary, energy/cue preference 같은 user-authored hints
+  - Prepare/Perform 전환, 8개 hot-cue slot, focus-aware keyboard trigger/set/clear, cue edit Undo
   - missing file relink, folder rescan, analysis refresh 같은 maintenance
 - AI의 역할:
   - 취향이나 playlist 선택을 대신하지 않는다.
   - 사용자가 만든 set과 cue/hint/DSP evidence를 참고해서 transition timing, fade style, tempo sync, energy strategy를 결정한다.
 
-이 원칙상 Playing Mode의 메인 화면은 performance surface이고, Creative Mode는 preparation surface다. 패널, sheet, inspector, settings는 Creative Mode와 세부 검증을 위한 공간으로 우선 배치한다.
+이 원칙상 Playing Mode의 메인 화면은 set/transition performance surface이고, Creative Mode는 preparation 및 hot-cue rehearsal surface다. 패널, sheet, inspector, settings는 Creative Mode와 세부 검증을 위한 공간으로 우선 배치한다.
 
 2026-08-16 native redesign은 이 원칙을 실제 화면 계층으로 반영했다. Playing은 전환 판단을 hero surface로 올리고 DSP 근거는 inspector에서 필요할 때만 연다. Creative는 waveform/cue/beat-grid 준비와 saved set/library/energy flow를 한 작업 흐름으로 묶는다. 공통 transport는 workspace 외부의 window 하단에 고정되고, 작은 창에서는 workspace만 세로 스크롤된다.
 

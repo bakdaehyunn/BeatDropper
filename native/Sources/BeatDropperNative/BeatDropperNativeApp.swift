@@ -6,10 +6,14 @@ import SwiftUI
 public struct BeatDropperNativeApplication: App {
     @NSApplicationDelegateAdaptor(BeatDropperApplicationDelegate.self) private var appDelegate
     @StateObject private var model: BeatDropperAppModel
+    @StateObject private var performanceKeyboard: PerformanceKeyboardMonitor
 
     public init() {
         let model = Self.makeModel()
         _model = StateObject(wrappedValue: model)
+        _performanceKeyboard = StateObject(
+            wrappedValue: PerformanceKeyboardMonitor(router: model.performanceCommands)
+        )
         BeatDropperApplicationDelegate.model = model
     }
 
@@ -28,6 +32,8 @@ public struct BeatDropperNativeApplication: App {
                 .environmentObject(model.mixReview)
                 .environmentObject(model.navigation)
                 .environmentObject(model.shell)
+                .onAppear { performanceKeyboard.start() }
+                .onDisappear { performanceKeyboard.stop() }
         }
         .commands {
             CommandGroup(replacing: .newItem) {
@@ -128,6 +134,20 @@ public struct BeatDropperNativeApplication: App {
                 }
                     .keyboardShortcut(.rightArrow, modifiers: [.command])
                     .disabled(!model.library.hasNextTrack)
+            }
+
+            CommandMenu("Performance") {
+                Button(model.creative.isPerformanceMode ? "Leave Perform Mode" : "Enter Perform Mode") {
+                    model.navigation.workspaceMode = .creative
+                    model.creative.workspaceMode = model.creative.isPerformanceMode ? .prepare : .perform
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+
+                Button("Undo Last Hot Cue Edit") {
+                    model.creativeActions.undoLastCreativeHotCueEdit()
+                }
+                .keyboardShortcut("z", modifiers: [.command, .option])
+                .disabled(!model.creative.canUndoHotCueEdit)
             }
 
             CommandMenu("Workspace") {
